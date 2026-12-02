@@ -8,8 +8,8 @@ import os
 import re
 
 # --- 設定 ---
-csvDir = "/home/sakai/cppfile/omegaSOM/output"
-routeDir = "/home/sakai/cppfile/omegaSOM/output/route" # 経路CSVのディレクトリ
+csvDir = "/home/sakai/cppfile/som_csv/output_wsomIter1000_0620"
+routeDir = "/home/sakai/cppfile/som_csv/output_wsomIter1000_0620/route" # 経路CSVのディレクトリ
 
 mapHeight = 794
 mapWidth = 823
@@ -73,7 +73,7 @@ im = ax.imshow(initialData, cmap=currentCmap, origin='upper', vmin=0, vmax=3)
 plt.colorbar(im, label='Risk Weight')
 
 # 経路描画用のラインオブジェクトを初期化（最初は空）
-routeLine, = ax.plot([], [], color='red', linewidth=2, marker='o', markersize=3, zorder=10)
+routeLine, = ax.plot([], [], color='purple', linewidth=2, marker='o', markersize=3, zorder=10)
 
 def update(frame):
     filePath = files[frame]
@@ -89,9 +89,9 @@ def update(frame):
     if match:
         gen = int(match.group())
         
-        # 20の倍数の世代のときだけ経路を更新する
-        if gen > 0 and gen % 10 == 0:
-            routeIdx = gen // 10 + 1
+        # 倍数の世代のときだけ経路を更新する
+        if gen > 0 and gen % 1000 == 0:
+            routeIdx = gen // 1000
             
             # 4桁のゼロ埋めでファイル名を作成 (例: route_0001.csv)
             routeFileName = f"route_{routeIdx:04d}.csv"
@@ -108,12 +108,12 @@ def update(frame):
 
 ani = animation.FuncAnimation(fig, update, frames=len(files), interval=100, blit=False)
 
-# # 保存先のパスとファイル名を指定
-# outputMoviePath = "wsom_aco_animation.mp4"
+# 保存先のパスとファイル名を指定
+outputMoviePath = "/home/sakai/cppfile/som_csv/output_wsomIter1000_0620/wsom_aco_animation.mp4"
 
-# print(f"動画を保存しています... (出力先: {outputMoviePath})")
-# # MP4として保存（fpsで動画の再生速度を調整）
-# ani.save(outputMoviePath, writer='ffmpeg', fps=10)
-# print("動画の保存が完了しました。")
+print(f"動画を保存しています... (出力先: {outputMoviePath})")
+# MP4として保存（fpsで動画の再生速度を調整）
+ani.save(outputMoviePath, writer='ffmpeg', fps=10)
+print("動画の保存が完了しました。")
 
 plt.show()

@@ -2,35 +2,41 @@
     "dimensionNum" : 7,
     "staticDimensionNum" : 4,
     "dynamicDimensionNum" : 3,
-    "mapRow" : 794,
-    "mapCol" : 823,
+    "totalTime" : 24,
+    "mapRow" : 483,
+    "mapCol" : 884,
     
     "somInitAlpha" : 0.6,
     "somFinAlpha" : 0.01,
     "somInitNbRadius" : 400,
     "somFinNbRadius" : 1,
 
-    "somIterNum" : 10,
-    "somIterMax" : 240,
+    "somIterNum" : 1,
+    "somIterMax" : 24,
 
     "somWindowSize" : 10,
 
-    "somBeta" : 1.25,
+    "somBeta" : 3.0,
 
     "csvDirPath" : "/home/sakai/cppfile/omegaSOM/csv/",
-    "binOutputPath" : "/home/sakai/cppfile/som_csv/sample/",
-    "binOutputRoutePath" : "/home/sakai/cppfile/som_csv/sample/route/",
-    "binOutputParamPath" : "/home/sakai/cppfile/som_csv/sample/result/",
+    "binOutputPath" : "/home/sakai/cppfile/som_csv/kobesample/",
+    "binOutputRoutePath" : "/home/sakai/cppfile/som_csv/kobesample/route/",
+    "binOutputParamPath" : "/home/sakai/cppfile/som_csv/kobesample/result/",
 
-    "startX" : 767,
-    "startY" : 100,
-    "goalX" : 31,
-    "goalY" : 713,
+    "startX" : 883,
+    "startY" : 268,
+    "goalX" : 883,
+    "goalY" : 270,
 
-    "somSeed" : 42,
+    "somSeed" : 29,
+
+    "trainMode" : 2,
+
+    "batchSize" : 10,
+    "semiBatchSeed" : 42,
 
     "acoCfg":{
-        "antNum" : 10,
+        "antNum" : 100,
         "acoGenNum" : 10,
         "acoPhrWeight" : 0.5,
         "acoAlpha" : 1.0,

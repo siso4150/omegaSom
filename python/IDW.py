@@ -11,9 +11,11 @@ coordTransformer = Transformer.from_crs(
 
 #気象台の座標
 observatory = {
-    'hamamatsu':{'lon': 137.427, 'lat': 34.452},
-    'iwata' : {'lon': 137.528, 'lat': 34.415},
-    'tenryu': {'lon': 137.488, 'lat': 34.534}
+    'toyonaka':{'lon': 135.263, 'lat': 34.47},
+    'osaka' : {'lon': 135.311, 'lat': 34.409},
+    'kobe': {'lon': 135.127, 'lat': 34.418},
+    'sanda': {'lon': 135.127, 'lat': 34.537},
+    'kumatori': {'lon': 135.21, 'lat': 34.231}
 }
 
 meterObservatoryData = {}
@@ -28,7 +30,7 @@ for stationName, coordinates in observatory.items():
 observatoryDf = pd.DataFrame(meterObservatoryData).T
 
 #メッシュデータの読み込み
-mesh = pd.read_csv("hamamatsu_mesh.csv")
+mesh = pd.read_csv("kobe_mesh.csv")
 #メッシュの緯度経度をxyに変換して、追加
 meterX,meterY = coordTransformer.transform(mesh['lon'].values,mesh['lat'].values)
 mesh["meterX"] = meterX
@@ -42,9 +44,25 @@ meshCoord = mesh[["meterX","meterY"]].values
 #距離行列(di)を計算（推定点数,観測所数)の形
 distanceMatrix = cdist(meshCoord,obCoord,"euclidean")
 
+#距離が観測所と全く一緒のとき、微小値に置き換える
+distanceMatrix = np.maximum(distanceMatrix, 1e-10)
+
 #重み行列(wi)を計算
-p = 1.0 #べき乗値
+p = 1.0 #べき乗値＃
 weightMatrix = 1.0 / (distanceMatrix**p)
+
+weightSum = np.sum(weightMatrix, axis=1, keepdims=True)
+
+# ゼロ除算（0.0 / 0.0）の原因を検知して回避
+zeroSumMask = (weightSum == 0)
+if zeroSumMask.any():
+    badCount = np.sum(zeroSumMask)
+    print(f"警告: 座標が不正（距離が無限大）なメッシュ点が {badCount} 個見つかりました。ゼロ除算を回避します。")
+    # 分母を1.0にして 0.0 / 1.0 = 0.0 にすることで警告を消す
+    weightSum[zeroSumMask] = 1.0
+
+# 正規化
+normalizedWeights = weightMatrix / weightSum
 
 
 normalizedWeights = weightMatrix / np.sum(weightMatrix, axis=1, keepdims=True)
@@ -70,10 +88,10 @@ for timeIdx in range(totalTimeSteps):
     windRow = windDf.iloc[timeIdx]
     tempRow = temperatureDf.iloc[timeIdx]
 
-    # [浜松, 磐田, 天竜] の順番で観測値の配列を作成
-    rainValues = np.array([rainRow["hamamatsu"], rainRow["iwata"], rainRow["tenryu"]])
-    windValues = np.array([windRow["hamamatsu"], windRow["iwata"], windRow["tenryu"]])
-    tempValues = np.array([tempRow["hamamatsu"], tempRow["iwata"], tempRow["tenryu"]])
+    # [豊中〜熊取] の順番で観測値の配列を作成
+    rainValues = np.array([rainRow["toyonaka"], rainRow["osaka"], rainRow["kobe"],rainRow["sanda"],rainRow["kumatori"]])
+    windValues = np.array([windRow["toyonaka"], windRow["osaka"], windRow["kobe"],windRow["sanda"],windRow["kumatori"]])
+    tempValues = np.array([tempRow["toyonaka"], tempRow["osaka"], tempRow["kobe"],tempRow["sanda"],tempRow["kumatori"]])
 
     # 100万点の一括IDW補間計算（行列とベクトルの内積）
     interpolatedRain = np.dot(normalizedWeights, rainValues)

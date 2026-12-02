@@ -1,0 +1,49 @@
+{
+    "dimensionNum" : 9,
+    "staticDimensionNum" : 6,
+    "dynamicDimensionNum" : 3,
+    "totalTime" : 24,
+    "mapRow" : 794,
+    "mapCol" : 823,
+    
+    "somInitAlpha" : 0.6,
+    "somFinAlpha" : 0.01,
+    "somInitNbRadius" : 400,
+    "somFinNbRadius" : 1,
+
+    "somIterNum" : 100,
+    "somIterMax" : 2400,
+
+    "somWindowSize" : 10,
+
+    "somBeta" : 2.0,
+
+    "csvDirPath" : "/home/sakai/cppfile/omegaSOM/csv/",
+    "binOutputPath" : "/home/sakai/cppfile/som_csv/hamAddHazard5000/",
+    "binOutputRoutePath" : "/home/sakai/cppfile/som_csv/hamAddHazard5000/route/",
+    "binOutputParamPath" : "/home/sakai/cppfile/som_csv/hamAddHazard5000/result/",
+    "outputROCpath" : "/home/sakai/cppfile/som_csv/hamAddHazard5000/roc/",
+
+    "startX" : 767,
+    "startY" : 100,
+    "goalX" : 31,
+    "goalY" : 713,
+
+    "somSeed" : 7,
+
+    "trainMode" : 2,
+
+    "batchSize" : 5000,
+    "semiBatchSeed" : 92,
+
+    "acoCfg":{
+        "antNum" : 100,
+        "acoGenNum" : 10,
+        "acoPhrWeight" : 0.2,
+        "acoAlpha" : 1.0,
+        "acoBeta" : 2.0,
+        "evaRate" : 0.5,
+        "phrMax" : 5.0,
+        "phrMin" : 0.1
+    }
+}

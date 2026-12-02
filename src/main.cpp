@@ -17,7 +17,7 @@ using json = nlohmann::json;
 
 int main(int argc, char* argv[]){
     
-    string config_file = "/home/sakai/cppfile/omegaSOM/json/sample.json";
+    string config_file = "/home/sakai/cppfile/omegaSOM/configs/addHazard2.json";
     if(argc >= 2){//コマンドラインにjsonが指定されている時
         config_file = argv[1];
     }
@@ -28,6 +28,8 @@ int main(int argc, char* argv[]){
         cerr << "Error: Failed to open " << config_file << "\n";
         return 1;
     }
+
+    cout << config_file << "読み込み" << "\n";
 
     json data = json::parse(f);
     config cfg = data.get<config>(); //構造体へ代入(Bconfig.hppでマクロ使用)
@@ -41,6 +43,8 @@ int main(int argc, char* argv[]){
     cout << "csvデータの読み込み中" << "\n";
     dMap.loadFromCsv("/home/sakai/cppfile/omegaSOM/csv/mesh_base.csv");
     dMap.loadDynamicData();
+
+    cout << "csvの読み込み終了" << "\n";
 
     OmegaSom som(cfg,dMap.getDisasterMap());
 
@@ -71,21 +75,27 @@ int main(int argc, char* argv[]){
         
         if(time % cfg.somIterNum == 0 && csvCnt < cfg.totalTime){
 
-            colony.run();
+            //colony.run();
+
+            //som.saveROCparam(time);
             
             //マップの更新
             cout << "マップの更新:";
             dMap.updateData(csvCnt);
+            som.calcDataVariance();
             csvCnt++;
 
             som.resetLocalIter();
             //som.resetOmega();
             //塞ぐ
             //hazardManager.randomRoadClose();
+            som.resetOmega();
+
+            
         }
     }
-    colony.run();
-    colony.resultParam();
+    //colony.run();
+    //colony.resultParam();
 
     cout << "全ての処理が終了" << "\n";
 }

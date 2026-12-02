@@ -4,3 +4,4 @@ output/*.csv
 output/route/*.csv
 csv/*.csv
 logs/*.txt
+configs_used/*.json

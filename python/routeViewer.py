@@ -7,10 +7,12 @@ import os
 
 
 # --- 設定 ---
-csvDir = "/home/sakai/cppfile/som_csv/sample"
+csvDir = "/home/sakai/cppfile/som_csv/hamBeta1.2"
 routeDir = csvDir + "/route"
 snapshotDir = csvDir + "/snapshot_color"
-ITER_NUM = 10
+TOTAL_TIME = 24
+ITER_NUM = 100
+SCALE_MAX = 3.0 #目盛りの最大値
 
 os.makedirs(snapshotDir,exist_ok=True)
 
@@ -90,7 +92,7 @@ def main():
     currentCmap.set_under(color='black')
 
     # 1000から24000まで、1000刻みでループ処理
-    for targetGen in range(ITER_NUM, ITER_NUM*24+1, ITER_NUM):
+    for targetGen in range(ITER_NUM, ITER_NUM*TOTAL_TIME+1, ITER_NUM):
         targetNeuronFile = os.path.join(csvDir, f"neuron_gen_{targetGen:06d}.bin")
         
         # 経路のインデックスを計算 (1000->1, 2000->2 ... 24000->24)
@@ -104,9 +106,9 @@ def main():
             print(f"  -> スキップ: マップデータが見つかりません ({targetNeuronFile})")
             continue
 
-        fig, ax = plt.subplots(figsize=(12, 8))
+        fig, ax = plt.subplots(figsize=(12, 6))
 
-        im = ax.imshow(roadData, cmap=currentCmap, origin='upper', vmin=0, vmax=3)
+        im = ax.imshow(roadData, cmap=currentCmap, origin='upper', vmin=0, vmax=SCALE_MAX)
         plt.colorbar(im, label='Risk Weight')
 
         if os.path.exists(targetRouteFile):

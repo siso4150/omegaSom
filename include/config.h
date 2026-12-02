@@ -52,6 +52,7 @@ struct config{
     string binOutputPath;
     string binOutputRoutePath;
     string binOutputParamPath;
+    string outputROCpath;
 
     int startX;
     int startY;
@@ -87,6 +88,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(config,
     binOutputPath,
     binOutputRoutePath,
     binOutputParamPath,
+    outputROCpath,
     startX,
     startY,
     goalX,

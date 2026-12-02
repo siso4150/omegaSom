@@ -27,8 +27,8 @@ OmegaSom::OmegaSom(const config& cfg,const vector<MapCell>& dMap): cfg(cfg),disa
                 neuron.weightVec[n] = (rdist(gen));
             }
 
-            neuron.weightVec[0] = neuron.x;
-            neuron.weightVec[1] = neuron.y;
+            neuron.weightVec[0] = disasterMap[i].vec[0];
+            neuron.weightVec[1] = disasterMap[i].vec[1];
 
             neuron.isPossible = true;
 
@@ -45,9 +45,14 @@ OmegaSom::OmegaSom(const config& cfg,const vector<MapCell>& dMap): cfg(cfg),disa
     double initialWeight = 1.0 / cfg.dimensionNum;
     omega.assign(cfg.dimensionNum,initialWeight);
     density.assign(cfg.dimensionNum,0);
-    runningSum.assign(cfg.somWindowSize,0);
+    runningSum.assign(cfg.dimensionNum,0);
 
     BMUIdxes.assign(disasterMap.size(),0);
+    
+    //セミバッチで使用されるインデックスの保存配列の初期化
+    dataIdxes.assign(disasterMap.size(),0);
+    std::iota(dataIdxes.begin(),dataIdxes.end(),0);
+
 
     for(int n = 0; n < cfg.dimensionNum; n++){
         omegaHistery.push_back(vector<double>(cfg.somWindowSize,0.0));
@@ -67,6 +72,8 @@ OmegaSom::OmegaSom(const config& cfg,const vector<MapCell>& dMap): cfg(cfg),disa
 
     alpha = cfg.somInitAlpha;
     nbRadius = cfg.somInitNbRadius;
+    dataVariance.assign(cfg.dimensionNum,0.0);
+    calcDataVariance();
     tau = 20;
     resetLocalIter();
 }
@@ -357,9 +364,7 @@ void OmegaSom::semiBatchLearn(int time){
     double startTime = omp_get_wtime();
     #endif 
 
-    vector<int> dataIdxes(disasterMap.size(),0);
-    std::iota(dataIdxes.begin(),dataIdxes.end(),0);
-
+    //今回のセミバッチで使用されるインデックス番号の生成
     std::shuffle(dataIdxes.begin(),dataIdxes.end(),semiBatchRandEngine);
 
     #pragma omp parallel for
@@ -405,22 +410,36 @@ void OmegaSom::semiBatchLearn(int time){
 }
 
 void OmegaSom::semiBatchAdapt(int time){
+
+    double mDelta = 0.0;
     
-    #pragma omp parallel for
+    #pragma omp parallel for reduction(max : mDelta)
     for(int i = 0; i < somMap.size(); i++){
         if(somMap[i].inflDenominator > 0.0){
             for(int k = 2; k < cfg.dimensionNum; k++){
+                double oldWeight = somMap[i].weightVec[k];
                 double tar = somMap[i].inflNumerator[k] / somMap[i].inflDenominator;
-                somMap[i].weightVec[k] = (1.0 - alpha) * somMap[i].weightVec[k] + (alpha * tar);
-                
+                somMap[i].weightVec[k] = (1.0 - alpha) * oldWeight + (alpha * tar);
+
+                double newWeight = (1.0 - alpha) * oldWeight + (alpha * tar);
+                double diff = abs(oldWeight - newWeight);
+                if(diff > mDelta){
+                    mDelta = diff;
+                }
             }
         }
     }
+
+    maxDelta = mDelta;
+    cout << "ΔmMax = " << maxDelta << "\n";
 }
 
 void OmegaSom::semiBatchUpdateOmega(int time){
     //まず各D_nを求める
     fill(density.begin(),density.end(),0.0);
+
+    //セミバッチ内のデータの分散を出す
+    calcDataVariance();
 
     #pragma omp parallel
     {
@@ -429,9 +448,11 @@ void OmegaSom::semiBatchUpdateOmega(int time){
         #pragma omp for nowait
         for(int j = 0; j < static_cast<int>(somMap.size()); j++){
             
-            for(int i = 0; i < cfg.batchSize; i++){
+            for(int cnt = 0; cnt < cfg.batchSize; cnt++){
+
+                int i = dataIdxes[cnt];
                 
-                double nb = neighborhoodFunction(BMUIdxes[i],j);
+                double nb = neighborhoodFunction(BMUIdxes[cnt],j);
                 if(nb < 0.046)continue;
 
                 for(int n = 0; n < cfg.dimensionNum; n++){
@@ -448,14 +469,32 @@ void OmegaSom::semiBatchUpdateOmega(int time){
         }
     }
 
+    double varThreshold = 1e-9;
+
+    //追加　データ次元を分散で割る
+    for(int n = 0; n < cfg.dimensionNum; n++){
+        if(dataVariance[n] > varThreshold){
+            density[n] /= dataVariance[n];
+        }else{
+            density[n] = 0;
+        }
+    }
+
     //omega_nを求める
     for(int n = 0; n < cfg.dimensionNum; n++){
         
-        double tmp = 0;
-        for(int i = 0; i < cfg.dimensionNum; i++){
-            tmp += pow(((density[n] + 1e-6) / (density[i] + 1e-6)),((double)1 / (cfg.somBeta - (double)1)));
+        double newOmega = 0.0;
+        if(dataVariance[n] > varThreshold){//データの分散が０のやつは飛ばす（計算せず０のまま）
+            double tmp = 0;
+            
+            for(int i = 0; i < cfg.dimensionNum; i++){
+                if(dataVariance[i] <= varThreshold) continue; //データの分散が0のときは、飛ばす
+                tmp += pow(((density[n] + 0.05) / (density[i] + 0.05)),((double)1 / (cfg.somBeta - (double)1)));
+            }
+            
+            newOmega = pow(tmp,-1);
         }
-        double newOmega = pow(tmp,-1);
+        
         runningSum[n] -= omegaHistery[n][time % cfg.somWindowSize];
         omegaHistery[n][time % cfg.somWindowSize] = newOmega;
         runningSum[n] += newOmega;
@@ -530,4 +569,55 @@ void OmegaSom::saveNeuronState(int t){//バイナリ書き込み
         }
     }
     outFile.close();
+}
+
+void OmegaSom::saveROCparam(int t){
+    printf("aiueo");
+
+
+
+
+}
+
+void OmegaSom::resetOmega(){
+    double initialWeight = 1.0 / cfg.dimensionNum;
+    omega.assign(cfg.dimensionNum,initialWeight);
+    density.assign(cfg.dimensionNum,0);
+    runningSum.assign(cfg.dimensionNum,initialWeight * cfg.somWindowSize);
+    omegaHistery.assign(cfg.dimensionNum, vector<double>(cfg.somWindowSize, initialWeight));
+}
+
+void OmegaSom::calcDataVariance(){//データ各次元の分散の計算
+    dataVariance.assign(cfg.dimensionNum,0.0);
+
+    vector<double> dataMean(cfg.dimensionNum,0.0);
+
+    for(int cnt = 0; cnt < cfg.batchSize; cnt++){
+        int j = dataIdxes[cnt];
+        for(int n = 0; n < cfg.dimensionNum; n++){
+            dataMean[n] += disasterMap[j].vec[n];
+        }
+    }
+    
+    for(int n = 0; n < cfg.dimensionNum; n++){
+        dataMean[n] /= cfg.batchSize;
+    }
+    
+    for(int cnt = 0; cnt < cfg.batchSize; cnt++){
+        int j = dataIdxes[cnt];
+        for(int n = 0; n < cfg.dimensionNum; n++){
+            double tmp = disasterMap[j].vec[n] - dataMean[n];
+            dataVariance[n] += tmp*tmp;
+        }
+    }
+
+    for(int n = 0; n < cfg.dimensionNum; n++){
+        dataVariance[n] /= cfg.batchSize;
+    }
+
+    // cout << "各データの分散:\n";
+    // for(auto e : dataVariance){
+    //     cout << e << " ";
+    // }
+    // cout << "\n";
 }

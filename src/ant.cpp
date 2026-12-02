@@ -173,10 +173,8 @@ void Ant::calcRisk(const config& cfgRef,const vector<Neuron>& mapRef,const vecto
         }
     }
 
-    //単純加算
-    // for(int n = 2; n < cfgRef.dimensionNum; n++){
-    //     risk += mapRef[nextNeuronIdx].weightVec[n];
-    // }
+    int stepcnt = route.size();
+    risk = risk / static_cast<double>(stepcnt);
 }
 
 void Ant::calcProb(const config& cfgRef,const vector<Neuron>& mapRef, const vector<vector<int>>& tableRef){

@@ -1,6 +1,6 @@
 # コンパイラとフラグ
 CXX = g++
-CXXFLAGS = -std=c++17 -g -Wall -fsanitize=address 
+CXXFLAGS = -std=c++17 -g -Wall -fsanitize=address -fopenmp
 LDFLAGS  = -fsanitize=address 
 PROJECT_ROOT = .
 INCLUDE_ROOT = include

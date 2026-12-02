@@ -2,6 +2,7 @@
 
 DisasterMap::DisasterMap(const config& cfg) : cfg(cfg){
     allWeather.resize(cfg.totalTime);
+    
 }
 
 void DisasterMap::loadFromCsv(const string& filePath){
@@ -50,6 +51,13 @@ void DisasterMap::loadFromCsv(const string& filePath){
 
         //標高
         getline(ss, item, ',');
+        cell.vec.push_back(parseDouble(item));
+
+        //ハザードデータ
+        getline(ss,item,',');
+        cell.vec.push_back(parseDouble(item));
+
+        getline(ss,item,',');
         cell.vec.push_back(parseDouble(item));
 
         disasterMap.push_back(cell);
@@ -105,6 +113,7 @@ void DisasterMap::loadDynamicData(){
 
     combineData();
     vecNormalizeDynamic();
+    
 }
 
 void DisasterMap::combineData(){//静的データと動的データをくっつける
@@ -203,6 +212,8 @@ void DisasterMap::vecNormalizeDynamic(){
         }
     }
 }
+
+
 
 
 

@@ -57,13 +57,19 @@ private:
     const vector<MapCell>& disasterMap; //災害マップ保持用の参照
     vector<int> BMUIdxes; //各入力データのBMU保存配列
 
+    vector<int> dataIdxes; //セミバッチで使用するインデックスの保存配列
+
     unsigned int seed = 50;
     std::mt19937 gen;
     std::mt19937 semiBatchRandEngine;
 
     int localIteration;
 
+    vector<double> dataVariance;
 
+    double maxDelta = 0.0; //参照ベクトルの変化量の最大 ΔmMaxに使う
+
+    
 
 public:
     OmegaSom(const config&,const vector<MapCell>&);
@@ -87,12 +93,18 @@ public:
 
     //共通関数
     int findBMU(int); //BMUを見つける
-    void saveNeuronState(int); //ニューロン状態を保存
+    
     void updateAlphaNb(); //学習率・近傍半径の更新
     double neighborhoodFunction(int,int); //近傍関数
     double calcNeuronDist(int,int); //両ノードの距離を計算
 
+    void saveROCparam(int); //ROC曲線用のデータ出力関数
+    void saveNeuronState(int); //ニューロン状態を保存
+
+
     void resetLocalIter(){localIteration = 1;};
+
+    void calcDataVariance();//データ次元の分散を計算　omegaの更新に使用
 
     vector<Neuron>& getSomMap(){return somMap;};
     
@@ -101,5 +113,6 @@ public:
         somMap.at(idx).isPossible = possible;
     }
     
+    void resetOmega();
 
 };

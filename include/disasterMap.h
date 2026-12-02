@@ -61,6 +61,5 @@ public:
     void updateData(int time);
     void vecNormalize();
     const vector<MapCell>& getDisasterMap() const {return disasterMap;};
-    
 
 };

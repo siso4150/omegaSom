@@ -33,6 +33,8 @@ private:
     vector<vector<int>> neuronIdxTable; //一次元のsomニューロン情報を二次元のマップに移す
 
     int Q;
+    double QDist; //それぞれの指標のQ値を追加
+    double QRisk;
 
     int minDist;
     double minRisk;

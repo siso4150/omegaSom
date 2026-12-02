@@ -1,0 +1,10 @@
+{
+    // ファイル監視（ウォッチャー）から除外（最重要：CPU負荷を下げます）
+    "files.watcherExclude": {
+        "**/.git/objects/**": true,
+        "**/.git/subtree-cache/**": true,
+        "**/node_modules/*/**": true,
+        "**/csv/**": true,
+        "**/som_csv/**": true
+    }
+}

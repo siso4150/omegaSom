@@ -10,6 +10,10 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
     maxToGoal = -1;
     minToGoal = 1e9;
 
+    Q = 1e9;
+    QDist = 1e9;
+    QRisk = 1e9;
+
     runCnt = 1;
     
     //table初期化
@@ -17,7 +21,16 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
     //二次元配列に一次元配列のインデックスを書き込む
     for(int i = 0; i < mapPtr->size();i++){
 
-        neuronIdxTable.at(mapPtr->at(i).y).at(mapPtr->at(i).x) = i;
+        int targetX = mapPtr->at(i).x;
+        int targetY = mapPtr->at(i).y;
+
+        if (targetX < 0 || targetX > cfgPtr->mapCol || targetY < 0 || targetY > cfgPtr->mapRow) {
+            std::cerr << "Invalid coord at i=" << i
+                        << " x=" << targetX << " y=" << targetY << std::endl;
+            continue; // 確認のため一旦スキップ
+        }
+
+        neuronIdxTable.at(targetY).at(targetX) = i;
 
         mapPtr->at(i).acoData = make_unique<AcoData>();
         mapPtr->at(i).acoData->riskPhr.resize(8,1.0);
@@ -85,13 +98,15 @@ void Colony::updatePhr(){
     //Q値の更新
     if (minCost > 0) {
         Q = minCost;
+        QDist = minDist;
+        QRisk = minRisk;
     }
 
     //フェロモンの加算
     for(const auto& ant: ants){
         //if(ant.getDist() != minDist)continue; //一番いいやつだけ加算させる
-        double distAdd = Q / ant.getDist();
-        double riskAdd = Q / ant.getRisk();
+        double distAdd = QDist / ant.getDist();
+        double riskAdd = QRisk / ant.getRisk();
 
         vector<vector<int>> visitRef = ant.getVisit();
         
@@ -100,7 +115,6 @@ void Colony::updatePhr(){
         //     fill(isAlreadyAdd[i].begin(),isAlreadyAdd[i].end(),false);
         // }
         
-
         for(const Coord& coord : ant.getRoute()){
             if(coord.d == -1)break;
 
@@ -242,6 +256,8 @@ void Colony::resultParam(){//ACOが作成した経路の指標を一括出力
         if(outFile.is_open()){
             outFile.write(reinterpret_cast<const char*>(&sp),sizeof(saveParam));
         }
+
+        cout << sp.time << " " <<  sp.minDist << " " << sp.minRisk << "\n";
     }
     outFile.close();
 }

@@ -8,10 +8,10 @@ import os
 import re
 
 # --- 設定 ---
-csvDir = "/home/sakai/cppfile/som_csv/sample"
+csvDir = "/home/sakai/cppfile/som_csv/hamAddHazard"
 
-mapHeight = 483
-mapWidth = 884
+mapHeight = 794
+mapWidth = 823
 weightIdx = 2
 isPossibleIdx = 3 # isPossible列のインデックス
 
