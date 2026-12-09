@@ -14,6 +14,12 @@ struct AcoConfig{
     double evaRate;
     double phrMax;
     double phrMin;
+    double penaltyGamma;
+    double lambda;
+    double epsilonE;
+    double epsilonR;
+
+
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AcoConfig,

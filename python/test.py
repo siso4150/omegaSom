@@ -6,8 +6,8 @@ import os
 
 # --- 設定 ---
 #csvDir = "/home/sakai/cppfile/som_csv/hamNormalizeQsplitSample"
-csvDir =  "/home/sakai/cppfile/som_csv/hamAddHazardgen30"
-iterNum = 30
+csvDir =  "/home/sakai/cppfile/som_csv/hamAddHazardgen20"
+iterNum = 20
 totalTime = 24
 scaleMax = 3.0  # カラーバーの最大値
 

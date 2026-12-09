@@ -46,6 +46,18 @@ private:
 
     // vector<vector<bool>> isAlreadyAdd;
 
+    //--12/09追加--
+    
+    double dbase; //フェロモン操作時に使用する基準距離
+    double rbase; //基準リスク
+
+    double eLimit; //許容限界
+    double ePrev;  //前時刻から受け継いだ累積リスク
+
+    //--12/09追加--
+
+
+
     vector<vector<Coord>> bestRouteHistery;
 
     vector<vector<double>> result;

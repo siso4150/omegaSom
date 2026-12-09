@@ -69,6 +69,8 @@ private:
 
     double maxDelta = 0.0; //参照ベクトルの変化量の最大 ΔmMaxに使う
 
+    double XYomega = 0.2; //座標次元の固定重み（リスク次元には含めない)
+
     
 
 public:

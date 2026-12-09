@@ -42,8 +42,12 @@ OmegaSom::OmegaSom(const config& cfg,const vector<MapCell>& dMap): cfg(cfg),disa
     //メモリ領域削減
     somMap.shrink_to_fit();
 
-    double initialWeight = 1.0 / cfg.dimensionNum;
+
+    //重みωの初期化
+    double initialWeight = 1.0 / (cfg.dimensionNum - 2);
     omega.assign(cfg.dimensionNum,initialWeight);
+    omega[0] = XYomega;
+    omega[1] = XYomega;
     density.assign(cfg.dimensionNum,0);
     runningSum.assign(cfg.dimensionNum,0);
 
@@ -441,6 +445,9 @@ void OmegaSom::semiBatchUpdateOmega(int time){
     //セミバッチ内のデータの分散を出す
     calcDataVariance();
 
+    omega[0] = XYomega;
+    omega[1] = XYomega;
+
     #pragma omp parallel
     {
         vector<double> d(cfg.dimensionNum,0.0);
@@ -455,7 +462,7 @@ void OmegaSom::semiBatchUpdateOmega(int time){
                 double nb = neighborhoodFunction(BMUIdxes[cnt],j);
                 if(nb < 0.046)continue;
 
-                for(int n = 0; n < cfg.dimensionNum; n++){
+                for(int n = 2; n < cfg.dimensionNum; n++){
                     double diff = disasterMap[i].vec[n] - somMap[j].weightVec[n];
                     d[n] += nb * diff * diff;
                 }
@@ -463,7 +470,7 @@ void OmegaSom::semiBatchUpdateOmega(int time){
         }
         #pragma omp critical
         {
-            for(int n = 0; n < cfg.dimensionNum; n++){
+            for(int n = 2; n < cfg.dimensionNum; n++){
                 density[n] += d[n];
             }
         }
@@ -472,7 +479,7 @@ void OmegaSom::semiBatchUpdateOmega(int time){
     double varThreshold = 1e-9;
 
     //追加　データ次元を分散で割る
-    for(int n = 0; n < cfg.dimensionNum; n++){
+    for(int n = 2; n < cfg.dimensionNum; n++){
         if(dataVariance[n] > varThreshold){
             density[n] /= dataVariance[n];
         }else{
@@ -481,13 +488,13 @@ void OmegaSom::semiBatchUpdateOmega(int time){
     }
 
     //omega_nを求める
-    for(int n = 0; n < cfg.dimensionNum; n++){
+    for(int n = 2; n < cfg.dimensionNum; n++){
         
         double newOmega = 0.0;
         if(dataVariance[n] > varThreshold){//データの分散が０のやつは飛ばす（計算せず０のまま）
             double tmp = 0;
             
-            for(int i = 0; i < cfg.dimensionNum; i++){
+            for(int i = 2; i < cfg.dimensionNum; i++){
                 if(dataVariance[i] <= varThreshold) continue; //データの分散が0のときは、飛ばす
                 tmp += pow(((density[n] + 0.05) / (density[i] + 0.05)),((double)1 / (cfg.somBeta - (double)1)));
             }
@@ -499,15 +506,7 @@ void OmegaSom::semiBatchUpdateOmega(int time){
         omegaHistery[n][time % cfg.somWindowSize] = newOmega;
         runningSum[n] += newOmega;
         
-        omega[n] = runningSum[n] / cfg.somWindowSize;
-    }
-    
-    //1時刻で1000世代を超えるとnan値が出現する
-    for(int n = 0; n < cfg.dimensionNum; n++) {
-        if(isnan(omegaHistery[n][time % cfg.somWindowSize])){
-        cerr << "nan値検出 omegaSom.cpp:446" << "\n";
-        abort();
-        }
+        omega[n] = std::max(0.0,runningSum[n] / cfg.somWindowSize);
     }
 }
 
