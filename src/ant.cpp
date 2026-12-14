@@ -6,8 +6,8 @@ Ant::Ant(const config& cfg, int seed){
     dist = 0;
     risk = 0;
     stepCnt = 0;
-    visit.assign(cfg.mapRow,vector<int>(cfg.mapCol,0)); //visitのメモリ確保
-    pathIdx.assign(cfg.mapRow,vector<int>(cfg.mapCol,-1));
+    visit.assign(cfg.mapRow+1,vector<int>(cfg.mapCol+1,0)); //visitのメモリ確保
+    pathIdx.assign(cfg.mapRow+1,vector<int>(cfg.mapCol+1,-1));
     randomGen.seed(seed);
 
 
@@ -63,6 +63,7 @@ void Ant::search(const config& cfgRef, const vector<Neuron>& mapRef, const vecto
         if(stepCnt > 100000){
             restart(cfgRef.startX, cfgRef.startY);
             pathIdx[cfgRef.startY][cfgRef.startX] = 0;
+            
             continue;
         }
 

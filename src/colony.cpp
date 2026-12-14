@@ -1,6 +1,7 @@
 #include "colony.h"
 #include "acoData.h"
 
+
 Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map){
 
     minDist = 1e9;
@@ -17,7 +18,7 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
     runCnt = 1;
     
     //table初期化
-    neuronIdxTable.assign(cfgPtr->mapRow+1, std::vector<int>(cfgPtr->mapCol+1, -1));
+    neuronIdxTable.assign(cfgPtr->mapRow+1, vector<int>(cfgPtr->mapCol+1, -1));
     //二次元配列に一次元配列のインデックスを書き込む
     for(int i = 0; i < mapPtr->size();i++){
 
@@ -42,6 +43,9 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
     random_device rd;
     unsigned int baseSeed = rd();
 
+    curStart_x = cfgPtr->startX;
+    curStart_y = cfgPtr->startY;
+
     //アントの初期化
     for(int i = 0; i < cfgPtr->acoCfg.antNum; i++){
         ants.push_back(Ant(*cfgPtr,baseSeed + i));
@@ -54,25 +58,35 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
 
 void Colony::run(){
 
+    updateBaselines(curStart_x,curStart_y); //基準系の更新
+    updateNeuronHeuristic(); //ヒューリスティック値のリスク値更新
+
     for(int gen = 0; gen < cfgPtr->acoCfg.acoGenNum; gen++){
+        
         if(gen % 10 == 0){
             cout << "aco : "<< gen+1 << "世代目\n";
         }
-        int cnt = 0;
         
         #pragma omp parallel for
         for(size_t i = 0; i < ants.size(); i++){
             ants[i].search(*cfgPtr,*mapPtr,neuronIdxTable);
         }
 
-        updateSolution(gen);
+        //updateSolution(gen);
+        evaluateAnts();
         updatePhr();
     }
+
+    
+    makeParetoFront();
+
     outputRoute();
     runCnt++;
     terminateRun();
     
 }
+
+
 
 void Colony::updatePhr(){
     
@@ -103,10 +117,10 @@ void Colony::updatePhr(){
     }
 
     //フェロモンの加算
-    for(const auto& ant: ants){
+    for(auto& ant: ants){
         //if(ant.getDist() != minDist)continue; //一番いいやつだけ加算させる
-        double distAdd = QDist / ant.getDist();
-        double riskAdd = QRisk / ant.getRisk();
+        double distAdd = 1 / ant.getNormDist();
+        double riskAdd = 1 / ant.getNormRisk();
 
         vector<vector<int>> visitRef = ant.getVisit();
         
@@ -167,7 +181,7 @@ void Colony::terminateRun(){
 
 
     //時刻ごとの探索が終わった後、フェロモンを蒸発させる？
-    double rate = 0.0;//100%飛ばす
+    double rate = 0.5;//100%飛ばす
     for(auto& neuron : *mapPtr){
         if(!neuron.acoData)continue;
         for (size_t j = 0; j < neuron.acoData->distPhr.size(); ++j) {
@@ -266,31 +280,416 @@ void Colony::resultParam(){//ACOが作成した経路の指標を一括出力
 
 
 void Colony::initNeuronAcoData(){//とりあえずゴールまでの距離だけでヒューリスティック値を付ける
-    for(int i = 0; i < mapPtr->size(); i++){
-        double tmp = (mapPtr->at(i).x - cfgPtr->goalX)*(mapPtr->at(i).x - cfgPtr->goalX) + (mapPtr->at(i).y - cfgPtr->goalY) * (mapPtr->at(i).y - cfgPtr->goalY);
+
+    maxToGoal = -std::numeric_limits<double>::infinity();
+    minToGoal =  std::numeric_limits<double>::infinity();
+
+    for (size_t i = 0; i < mapPtr->size(); ++i) {
+        double dx = static_cast<double>(mapPtr->at(i).x - cfgPtr->goalX);
+        double dy = static_cast<double>(mapPtr->at(i).y - cfgPtr->goalY);
+        double tmp = dx * dx + dy * dy; // ユークリッド距離にする場合は std::hypot(dx, dy)
         mapPtr->at(i).acoData->toGoal = tmp;
-        maxToGoal = max(tmp,maxToGoal);
-        minToGoal = min(tmp,minToGoal);
+        maxToGoal = std::max(tmp, maxToGoal);
+        minToGoal = std::min(tmp, minToGoal);
     }
 
-    for(int i = 0; i < mapPtr->size(); i++){
+    for (size_t i = 0; i < mapPtr->size(); ++i) {
         double x = mapPtr->at(i).acoData->toGoal;
-        mapPtr->at(i).acoData->toGoal = normalize(x,minToGoal,maxToGoal);
+        mapPtr->at(i).acoData->toGoal = normalize(x, minToGoal, maxToGoal);
     }
 
-    for(int i = 0; i < mapPtr->size(); i++){
-        for(int d = 0; d < 8; d++){
+    // 初回のヒューリスティック計算
+    updateNeuronHeuristic();
+
+}
+
+void Colony::updateNeuronHeuristic(){
+    const double qConst = 1.0; // 定数 Q（既存の 1 に合わせる場合は 1.0）
+    const double epsDist = 0.01; // ゴール地点でのゼロ除算防止
+    const double lambdaRisk = 1.0;
+
+    for (size_t i = 0; i < mapPtr->size(); ++i) {
+        for (int d = 0; d < 8; ++d) {
             int movedX = mapPtr->at(i).x + dX[d];
             int movedY = mapPtr->at(i).y + dY[d];
 
-            if(!(movedX >= 0 && movedY >= 0 && movedX < cfgPtr->mapCol && movedY < cfgPtr->mapRow)){
+            if (movedX < 0 || movedY < 0 || movedX >= cfgPtr->mapCol || movedY >= cfgPtr->mapRow) {
                 continue;
             }
-            int movedNeuronIdx = neuronIdxTable[movedY][movedX];
 
-            if(movedX >= 0 && movedY >= 0 && movedX < cfgPtr->mapCol && movedY < cfgPtr->mapRow && movedNeuronIdx >= 0){
-                mapPtr->at(i).acoData->heurisitc[d] = ((double)1 / (mapPtr->at(movedNeuronIdx).acoData->toGoal + 0.01));
+            int movedNeuronIdx = neuronIdxTable[movedY][movedX];
+            if (movedNeuronIdx < 0) {
+                continue;
             }
+
+            // 移動先セル j の正規化距離 d_j
+            double distTerm = mapPtr->at(movedNeuronIdx).acoData->toGoal + epsDist;
+
+            // 移動先セル j のスカラーリスク r(v_j, t) を計算
+            double cellRisk = calcCellRisk(*mapPtr,neuronIdxTable,movedX,movedY);
+
+            // η_{i,j}(t) = Q / (d_j * (1 + λ * r(v_j, t)))
+            double riskPenalty = 1.0 + lambdaRisk * cellRisk;
+            mapPtr->at(i).acoData->heurisitc[d] = qConst / (distTerm * riskPenalty);
+        }
+    }
+}
+
+void Colony::initBaselines(int startX,int startY){
+    vector<Coord> initalShortPath = runDijkstra(cfgPtr->startX,cfgPtr->startY,*mapPtr,neuronIdxTable,false);
+    eLimit = evaluateSimpleRisk(initalShortPath);
+
+    updateBaselines(startX,startY);
+
+}
+
+void Colony::updateBaselines(int startX,int startY){
+    vector<Coord> safePath = runDijkstra(startX,startY,*mapPtr,neuronIdxTable,true);
+    rbase = evaluateComplexRisk(safePath);
+    vector<Coord> shortPath = runDijkstra(startX,startY,*mapPtr,neuronIdxTable,false);
+    dbase = evaluateDist(shortPath);
+
+    std::cout << "[Debug] eLimit=" << eLimit
+          << " | ePrev=" << ePrev
+          << " | dBase=" << dbase
+          << " | rBase=" << rbase
+          << " | shortSteps=" << shortPath.size()
+          << " | safeSteps=" << safePath.size() << std::endl;
+}
+
+vector<Coord> Colony::runDijkstra(
+    int startX,
+    int startY,
+    const vector<Neuron>& mapRef,
+    const vector<vector<int>>& tableRef,
+    bool isSafe
+){
+
+    double epsilonTie = 1e-5;
+    int height = static_cast<int>(tableRef.size());
+    int width  = (height > 0) ? static_cast<int>(tableRef[0].size()) : 0;
+    int totalCells = width * height;
+
+    const double inf = std::numeric_limits<double>::infinity();
+    vector<double> dist(totalCells, inf);
+    vector<int> parentIdx(totalCells, -1);
+    vector<int> parentDir(totalCells, -1);
+
+    using Node = pair<double, int>; // {コスト, 1次元インデックス}
+    auto cmp = [](const Node& a, const Node& b) { return a.first > b.first; };
+    std::priority_queue<Node, vector<Node>, decltype(cmp)> pq(cmp);
+
+    int startIdx = startY * width + startX;
+    int goalIdx = cfgPtr->goalY * width + cfgPtr->goalX;
+
+    dist[startIdx] = 0.0;
+    pq.push({0.0,startIdx});
+
+    while(!pq.empty()){
+        auto [curCost,curIdx] = pq.top();
+        pq.pop();
+        if(curCost > dist[curIdx])continue;
+        if(curIdx == goalIdx) break;
+
+        int curX = curIdx % width;
+        int curY = curIdx / width;
+
+        for(int dir = 0; dir < 8; dir++){
+            int nextX = curX + dX[dir];
+            int nextY = curY + dY[dir];
+
+            if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) continue;
+
+            int nextNeuronIdx = tableRef[nextY][nextX];
+            if (nextNeuronIdx < 0) continue; //非道路ならスキップ
+
+            //斜め移動ならsqrt(2)、直進なら1
+            double deltaDist = (dX[dir] != 0 && dY[dir] != 0) ? std::sqrt(2.0) : 1.0;
+            double deltaTime = deltaTime;
+
+            double edgeCost = 0.0;
+            if(isSafe){//リスク最小化
+                edgeCost = calcCellRisk(mapRef,tableRef,nextX,nextY);
+            }else{//距離最小化
+                edgeCost = deltaDist;
+            }
+
+            int nextIdx = nextY * width + nextX;
+            double nextCost = curCost + edgeCost;
+            
+            if(nextCost < dist[nextIdx]){//移動先のコストより小さい時
+                dist[nextIdx] = nextCost;
+                parentIdx[nextIdx] = curIdx;
+                parentIdx[nextIdx] = curIdx;
+                parentDir[nextIdx] = dir;
+                pq.push({nextCost, nextIdx});
+            }
+        }
+    }
+
+    //経路の復元
+    std::vector<Coord> path;
+    if (dist[goalIdx] == inf) {
+        return path; // 到達不可時は空
+    }
+
+    int traceIdx = goalIdx;
+    int nextDirForNode = -1;
+
+    while (traceIdx != -1) {
+        int tx = traceIdx % width;
+        int ty = traceIdx / width;
+        path.push_back({tx, ty, nextDirForNode});
+
+        if (traceIdx == startIdx) break;
+        nextDirForNode = parentDir[traceIdx];
+        traceIdx = parentIdx[traceIdx];
+    }
+
+    std::reverse(path.begin(), path.end());
+    return path;
+
+}
+
+void Colony::evaluateAnts(){
+    const double epsR = 1e-10; // ゼロ除算防止用の微小定数
+    double safeDBase = std::max(dbase, 1e-10);
+    double safeRBase = std::max(rbase, epsR);
+
+    for(auto& ant :ants){
+        const auto& route = ant.getRoute();
+        //生の指標を計算
+        double rawDist = evaluateDist(route);
+        double rawRisk = evaluateComplexRisk(route);
+
+        //ユートピア点で正規化
+        double normDist = rawDist / safeDBase;
+        double normRisk = max(rawRisk,epsR) / safeRBase;
+
+        ant.setMetrics(rawDist,rawRisk,normDist,normRisk);
+        std::cout << "[Debug] rawDist=" << rawDist
+          << " | rawRisk=" << rawRisk
+          << " | normDist=" << normDist
+          << " | normRisk=" << normRisk
+          << " | \n";
+    }
+}
+
+
+double Colony::evaluateSimpleRisk(vector<Coord>& route){
+    double riskSum = 0.0;
+    for(auto&& e : route){
+        riskSum += calcCellRisk(*mapPtr,neuronIdxTable,e.x,e.y);
+    }
+    return riskSum;
+}
+
+double Colony::evaluateComplexRisk(const vector<Coord>& route){
+    if (route.size() <= 1) return 0.0;
+    
+    double currentExposure = ePrev; //累積リスクの受け継ぎ
+    double weightedRiskSum = 0.0;
+    double totalTime = 0.0;
+
+    double safeELimit = std::max(eLimit, 1e-10);
+
+    for (size_t s = 1; s < route.size(); ++s) {
+        int dx = route[s].x - route[s - 1].x;
+        int dy = route[s].y - route[s - 1].y;
+        double deltaDist = (dx != 0 && dy != 0) ? std::sqrt(2.0) : 1.0;
+        double deltaTime = deltaDist; // 単位時間基準（物理時間を使う場合は (deltaDist * cellSize) / speed に統一）
+
+        double stepRisk = calcCellRisk(*mapPtr, neuronIdxTable, route[s].x, route[s].y);
+        double stepExposure = stepRisk * deltaTime;
+
+        //累積リスクの加算
+        currentExposure += stepExposure;
+
+        //ペナルティ項の計算
+        double expArg = std::min(cfgPtr->acoCfg.penaltyGamma * (currentExposure / safeELimit), 50.0);
+        //pステップ目のリスクとペナルティ項を掛ける
+        weightedRiskSum += stepExposure * exp(expArg);
+
+        //時間の加算
+        totalTime += deltaTime;
+    }
+    return (totalTime > 0.0) ? (weightedRiskSum / totalTime) : 0.0;
+}
+
+double Colony::calcCellRisk(
+    const vector<Neuron>& mapRef,
+    const vector<vector<int>>& tableRef,
+    int curX,
+    int curY
+){  
+    double risk = 0;
+    int nextNeuronIdx = tableRef[curY][curX];
+    for(int n = 2; n < cfgPtr->dimensionNum; n++){
+        double r = mapRef[nextNeuronIdx].weightVec[n];
+        double sur = std::max(1.0 - r,1e-10);
+        risk += -std::log(sur);
+    }
+
+    return risk;
+}
+
+double Colony::evaluateDist(const vector<Coord>& route) const{
+    if (route.size() <= 1) return 0.0;
+
+    double distSum = 0.0;
+    for (size_t s = 1; s < route.size(); ++s) {
+        int dx = route[s].x - route[s - 1].x;
+        int dy = route[s].y - route[s - 1].y;
+        distSum += (dx != 0 && dy != 0) ? std::sqrt(2.0) : 1.0;
+    }
+    return distSum;
+}
+
+
+//NDソート関連
+bool Colony::dominate(const Ant& antA, const Ant& antB)const{
+    bool betterOrEqual = (antA.getNormDist() <= antB.getNormDist()) &&
+                         (antA.getNormRisk() <= antB.getNormRisk());
+    bool strictlyBetter = (antA.getNormDist() < antB.getNormDist()) ||
+                          (antA.getNormRisk() < antB.getNormRisk());
+    return betterOrEqual && strictlyBetter;
+}
+
+//パレートフロントの作成のみ
+void Colony::makeParetoFront(){
+    const size_t popSize = cfgPtr->acoCfg.antNum;
+    for (size_t p = 0; p < popSize; ++p) {
+        bool isDominated = false;
+        for (size_t q = 0; q < popSize; ++q) {
+            if (p == q) continue;
+            if (dominate(ants[q], ants[p])) {
+                isDominated = true;
+                break;
+            }
+        }
+        ants[p].setParetoRank(isDominated ? 2 : 1);
+    }
+}
+
+const Ant& Colony::selectExectionAnt(){
+
+    
+}
+
+void Colony::advanceHorizon(){
+
+}
+
+//NDソート本体
+void Colony::nonDominateSort(){
+    const size_t popSize = cfgPtr->acoCfg.antNum;
+    
+    std::vector<std::vector<size_t>> dominatedSet(popSize);
+    std::vector<int> dominationCount(popSize, 0);
+    std::vector<std::vector<size_t>> fronts(1);
+
+    //ランク1を抽出
+    for (size_t p = 0; p < popSize; ++p) {
+        dominatedSet[p].clear();
+        dominationCount[p] = 0;
+
+        for (size_t q = 0; q < popSize; ++q) {
+            if (p == q) continue;
+
+            if (dominate(ants[p], ants[q])) {
+                dominatedSet[p].push_back(q);
+            } else if (dominate(ants[q], ants[p])) {
+                dominationCount[p]++;
+            }
+        }
+
+        if (dominationCount[p] == 0) {
+            ants[p].setParetoRank(1);
+            fronts[0].push_back(p);
+        }
+    }
+
+    //ランク２以降を構築
+    // size_t currentFrontIdx = 0;
+    // while (currentFrontIdx < fronts.size() && !fronts[currentFrontIdx].empty()) {
+    //     std::vector<size_t> nextFront;
+
+    //     for (size_t p : fronts[currentFrontIdx]) {
+    //         for (size_t q : dominatedSet[p]) {
+    //             dominationCount[q]--;
+    //             if (dominationCount[q] == 0) {
+    //                 ants[q].setParetoRank(static_cast<int>(currentFrontIdx + 2));
+    //                 nextFront.push_back(q);
+    //             }
+    //         }
+    //     }
+
+    //     if (!nextFront.empty()) {
+    //         fronts.push_back(std::move(nextFront));
+    //     }
+    //     currentFrontIdx++;
+    // }
+
+    // for (const auto& front : fronts) {
+    //     calcCrowdingDistance(front);
+    // }
+}
+
+//混雑距離の計算
+void Colony::calcCrowdingDistance(const std::vector<size_t>& front) {
+    const size_t n = front.size();
+    if (n == 0) return;
+
+    for (size_t idx : front) {
+        ants[idx].setCrowdingDist(0.0);
+    }
+
+    if (n <= 2) {
+        for (size_t idx : front) {
+            ants[idx].setCrowdingDist(std::numeric_limits<double>::infinity());
+        }
+        return;
+    }
+
+    std::vector<size_t> sortedIdx = front;
+
+    // 目的1：正規化距離（normDist）についてソートして加算
+    std::sort(sortedIdx.begin(), sortedIdx.end(), [&](size_t a, size_t b) {
+        return ants[a].getNormDist() < ants[b].getNormDist();
+    });
+    ants[sortedIdx.front()].setCrowdingDist(std::numeric_limits<double>::infinity());
+    ants[sortedIdx.back()].setCrowdingDist(std::numeric_limits<double>::infinity());
+
+    double minDist = ants[sortedIdx.front()].getNormDist();
+    double maxDist = ants[sortedIdx.back()].getNormDist();
+    double rangeDist = maxDist - minDist;
+
+    if (rangeDist > 1e-12) {
+        for (size_t i = 1; i + 1 < n; ++i) {
+            double prevVal = ants[sortedIdx[i - 1]].getNormDist();
+            double nextVal = ants[sortedIdx[i + 1]].getNormDist();
+            double curCrowd = ants[sortedIdx[i]].getCrowdingDist();
+            ants[sortedIdx[i]].setCrowdingDist(curCrowd + (nextVal - prevVal) / rangeDist);
+        }
+    }
+
+    // 目的2：正規化リスク密度（normRisk）についてソートして加算
+    std::sort(sortedIdx.begin(), sortedIdx.end(), [&](size_t a, size_t b) {
+        return ants[a].getNormRisk() < ants[b].getNormRisk();
+    });
+    ants[sortedIdx.front()].setCrowdingDist(std::numeric_limits<double>::infinity());
+    ants[sortedIdx.back()].setCrowdingDist(std::numeric_limits<double>::infinity());
+
+    double minRisk = ants[sortedIdx.front()].getNormRisk();
+    double maxRisk = ants[sortedIdx.back()].getNormRisk();
+    double rangeRisk = maxRisk - minRisk;
+
+    if (rangeRisk > 1e-12) {
+        for (size_t i = 1; i + 1 < n; ++i) {
+            double prevVal = ants[sortedIdx[i - 1]].getNormRisk();
+            double nextVal = ants[sortedIdx[i + 1]].getNormRisk();
+            double curCrowd = ants[sortedIdx[i]].getCrowdingDist();
+            ants[sortedIdx[i]].setCrowdingDist(curCrowd + (nextVal - prevVal) / rangeRisk);
         }
     }
 }

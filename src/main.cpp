@@ -17,7 +17,7 @@ using json = nlohmann::json;
 
 int main(int argc, char* argv[]){
     
-    string config_file = "/home/sakai/cppfile/omegaSOM/configs/addHazard2.json";
+    string config_file = "/home/sakai/cppfile/omegaSOM/configs/acoChange.json";
     if(argc >= 2){//コマンドラインにjsonが指定されている時
         config_file = argv[1];
     }
@@ -49,6 +49,7 @@ int main(int argc, char* argv[]){
     OmegaSom som(cfg,dMap.getDisasterMap());
 
     Colony colony(cfg,som.getSomMap());
+    colony.initBaselines(cfg.startX,cfg.startY); //基準の初期化
 
     //HazardManager hazardManager(cfg,&som,&colony);
 
@@ -75,7 +76,7 @@ int main(int argc, char* argv[]){
         
         if(time % cfg.somIterNum == 0 && csvCnt < cfg.totalTime){
 
-            //colony.run();
+            colony.run();
 
             //som.saveROCparam(time);
             
@@ -94,7 +95,7 @@ int main(int argc, char* argv[]){
             
         }
     }
-    //colony.run();
+    colony.run();
     //colony.resultParam();
 
     cout << "全ての処理が終了" << "\n";

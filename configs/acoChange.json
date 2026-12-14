@@ -11,23 +11,23 @@
     "somInitNbRadius" : 400,
     "somFinNbRadius" : 1,
 
-    "somIterNum" : 100,
-    "somIterMax" : 2400,
+    "somIterNum" : 1,
+    "somIterMax" : 24,
 
     "somWindowSize" : 10,
 
     "somBeta" : 2.0,
 
     "csvDirPath" : "/home/sakai/cppfile/omegaSOM/csv/",
-    "binOutputPath" : "/home/sakai/cppfile/som_csv/hamAddHazard30/",
-    "binOutputRoutePath" : "/home/sakai/cppfile/som_csv/hamAddHazard30/route/",
-    "binOutputParamPath" : "/home/sakai/cppfile/som_csv/hamAddHazard30/result/",
-    "outputROCpath" : "/home/sakai/cppfile/som_csv/hamAddHazard30/roc/",
+    "binOutputPath" : "/home/sakai/cppfile/som_csv/acoChange/",
+    "binOutputRoutePath" : "/home/sakai/cppfile/som_csv/acoChange/route/",
+    "binOutputParamPath" : "/home/sakai/cppfile/som_csv/acoChange/result/",
+    "outputROCpath" : "/home/sakai/cppfile/som_csv/acoChange/roc/",
 
-    "startX" : 767,
-    "startY" : 100,
-    "goalX" : 31,
-    "goalY" : 713,
+    "startX" : 111,
+    "startY" : 729,
+    "goalX" : 698,
+    "goalY" : 131,
 
     "somSeed" : 7,
 
@@ -37,7 +37,7 @@
     "semiBatchSeed" : 92,
 
     "acoCfg":{
-        "antNum" : 100,
+        "antNum" : 10,
         "acoGenNum" : 10,
         "acoPhrWeight" : 0.2,
         "acoAlpha" : 1.0,

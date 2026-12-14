@@ -22,6 +22,12 @@ private:
     double risk;
     int stepCnt;
 
+    //12月追加
+    double rawDist;
+    double rawRisk;
+    double normDist;
+    double normRisk;
+
     Coord cur;
 
     inline static const int dX[] = {0, 1, 1, 1, 0, -1, -1, -1};
@@ -32,6 +38,8 @@ private:
     vector<vector<int>> visit;
     vector<vector<int>> pathIdx;
     
+    int paretoRank = 0; //パレートランク
+    double crowdingDist = 0.0; //混雑距離
 
 
 public:
@@ -50,5 +58,25 @@ public:
     double getRisk()const{return risk;};
     const vector<Coord>& getRoute()const{return route;}; 
     const vector<vector<int>>& getVisit()const{return visit;};
+
+    void setMetrics(double rawDist,double rawRisk,double normDist,double normRisk){
+        this->rawDist = rawDist;
+        this->rawRisk = rawRisk;
+        this->normDist = normDist;
+        this->normRisk = normRisk;
+    }
+    
+    double getNormDist()const{return normDist;};
+    double getNormRisk()const{return normRisk;};
+
+    //NDソート用アクセサ
+    void setParetoRank(int rank) { paretoRank = rank; }
+    int getParetoRank() const { return paretoRank; }
+
+    void setCrowdingDist(double dist) { crowdingDist = dist; }
+    double getCrowdingDist() const { return crowdingDist; }
+
+    
+    
 };
 

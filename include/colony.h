@@ -7,6 +7,8 @@
 #include <vector>
 #include <string>
 #include <fstream>
+#include <algorithm>
+#include <queue>
 
 using namespace std;
 
@@ -52,7 +54,10 @@ private:
     double rbase; //基準リスク
 
     double eLimit; //許容限界
-    double ePrev;  //前時刻から受け継いだ累積リスク
+    double ePrev;  //前時刻から受け継ぐ累積リスク
+
+    int curStart_x; //現在の時刻のスタートx座標
+    int curStart_y; //現在の時刻のスタートy座標
 
     //--12/09追加--
 
@@ -66,6 +71,11 @@ private:
 
     inline static const int dX[] = {0, 1, 1, 1, 0, -1, -1, -1};
     inline static const int dY[] = {-1, -1, 0, 1, 1, 1, 0, -1};
+    
+    //移動距離　直進1,斜めルート2
+    inline static const double dt[8] = {
+        1.0,sqrt(2.0),1.0,sqrt(2.0),1.0,sqrt(2.0),1.0,sqrt(2.0)
+    };
 
 public:
     Colony(const config&,vector<Neuron>&);
@@ -91,5 +101,29 @@ public:
     }
 
     void initNeuronAcoData();
+    void updateNeuronHeuristic(); //ヒューリスティック値のリスク値部分の更新
+
+    void initBaselines(int,int); //基準系の初期化 
+    void updateBaselines(int,int); //基準系の更新　時刻が経過するときに呼び出す
+    vector<Coord> runDijkstra(int,int,const vector<Neuron>&, const vector<vector<int>>&,bool); //基準経路の計算　スタート座標,距離かリスク優先を入力　経路を返却
+
+
+    void evaluateAnts(); //アントの評価
+    double evaluateSimpleRisk(vector<Coord>&); //累積リスクなし
+    double evaluateComplexRisk(const vector<Coord>&); //累積リスクあり
+    double calcCellRisk(const vector<Neuron>&,const vector<vector<int>>&,int,int);
+
+    double evaluateDist(const vector<Coord>&)const;
+
+
+    //ePrev引き継ぎ・NDソート関連
+    bool dominate(const Ant&, const Ant&)const;
+    void makeParetoFront();
+
+    const Ant& selectExectionAnt();//引き継ぎアント選択
+    void advanceHorizon(); //後退ホライゾン処理
+
+    void nonDominateSort();
+    void calcCrowdingDistance(const vector<size_t>&);
 
 };
