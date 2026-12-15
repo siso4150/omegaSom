@@ -43,8 +43,15 @@ void Ant::restart(int x, int y){
     
 }
 
-void Ant::search(const config& cfgRef, const vector<Neuron>& mapRef, const vector<vector<int>>& tableRef){
-    restart(cfgRef.startX,cfgRef.startY);
+void Ant::search(
+    const config& cfgRef, 
+    const vector<Neuron>& mapRef, 
+    const vector<vector<int>>& tableRef,
+    int startX,
+    int startY
+    ){
+
+    restart(startX,startY);
 
     while(true){
         cur.x = route.back().x;
@@ -61,8 +68,8 @@ void Ant::search(const config& cfgRef, const vector<Neuron>& mapRef, const vecto
         //最大移動回数のチェック
         stepCnt++;
         if(stepCnt > 100000){
-            restart(cfgRef.startX, cfgRef.startY);
-            pathIdx[cfgRef.startY][cfgRef.startX] = 0;
+            restart(startX, startY);
+            pathIdx[startY][startX] = 0;
             
             continue;
         }
@@ -71,8 +78,8 @@ void Ant::search(const config& cfgRef, const vector<Neuron>& mapRef, const vecto
         calcProb(cfgRef,mapRef,tableRef);
         int dir = dirSelect();
         if(dir == -1){
-            restart(cfgRef.startX,cfgRef.startY);
-            pathIdx[cfgRef.startY][cfgRef.startX] = 0;
+            restart(startX,startY);
+            pathIdx[startY][startX] = 0;
             continue;
         }
 

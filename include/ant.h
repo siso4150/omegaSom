@@ -46,7 +46,7 @@ public:
 
     Ant(const config&, int seed);
     void initAnt();
-    void search(const config&, const vector<Neuron>&, const vector<vector<int>>&);
+    void search(const config&, const vector<Neuron>&, const vector<vector<int>>&,int,int);
 
     void calcProb(const config& cfgRef,const vector<Neuron>&, const vector<vector<int>>&);
     int dirSelect();

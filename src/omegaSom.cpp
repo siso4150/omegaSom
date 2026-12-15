@@ -405,12 +405,14 @@ void OmegaSom::semiBatchLearn(int time){
     double endTime = omp_get_wtime();
     double betTime = endTime - startTime;
     cout << "セミバッチ学習時間:" << betTime << "\n";
-    #endif
+    
 
     for(auto val : omega){
         cout << val << " ";
     }
     cout << "\n";
+
+    #endif
 }
 
 void OmegaSom::semiBatchAdapt(int time){
@@ -435,7 +437,10 @@ void OmegaSom::semiBatchAdapt(int time){
     }
 
     maxDelta = mDelta;
+    
+    #ifdef DEBUG
     cout << "ΔmMax = " << maxDelta << "\n";
+    #endif
 }
 
 void OmegaSom::semiBatchUpdateOmega(int time){

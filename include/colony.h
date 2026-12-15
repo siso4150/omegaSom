@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <fstream>
+
 #include <algorithm>
 #include <queue>
 
@@ -22,6 +23,12 @@ struct saveParam{//各指標の出力用構造体
 struct saveCoord{//経路の出力用構造体
     int32_t x;
     int32_t y;
+};
+
+struct trajectoryPoint{
+    int x;
+    int y;
+    int hazardTime; //どのハザードで移動したか
 };
 
 class Colony{
@@ -59,6 +66,9 @@ private:
     int curStart_x; //現在の時刻のスタートx座標
     int curStart_y; //現在の時刻のスタートy座標
 
+    vector<trajectoryPoint> executedTrajectory; //RH制御で実行された経路
+    vector<vector<Coord>> paretoRoute; //各時刻での代表経路
+
     //--12/09追加--
 
 
@@ -72,15 +82,11 @@ private:
     inline static const int dX[] = {0, 1, 1, 1, 0, -1, -1, -1};
     inline static const int dY[] = {-1, -1, 0, 1, 1, 1, 0, -1};
     
-    //移動距離　直進1,斜めルート2
-    inline static const double dt[8] = {
-        1.0,sqrt(2.0),1.0,sqrt(2.0),1.0,sqrt(2.0),1.0,sqrt(2.0)
-    };
 
 public:
     Colony(const config&,vector<Neuron>&);
 
-    void run();
+    bool run(int);
     void updatePhr();
     void updateSolution(int);
 
@@ -103,8 +109,8 @@ public:
     void initNeuronAcoData();
     void updateNeuronHeuristic(); //ヒューリスティック値のリスク値部分の更新
 
-    void initBaselines(int,int); //基準系の初期化 
-    void updateBaselines(int,int); //基準系の更新　時刻が経過するときに呼び出す
+    void initBaselines(); //基準系の初期化 
+    void updateBaselines(); //基準系の更新　時刻が経過するときに呼び出す
     vector<Coord> runDijkstra(int,int,const vector<Neuron>&, const vector<vector<int>>&,bool); //基準経路の計算　スタート座標,距離かリスク優先を入力　経路を返却
 
 
@@ -115,13 +121,15 @@ public:
 
     double evaluateDist(const vector<Coord>&)const;
 
+    void outputExecutedTrajectory()const;
+
 
     //ePrev引き継ぎ・NDソート関連
     bool dominate(const Ant&, const Ant&)const;
     void makeParetoFront();
 
-    const Ant& selectExectionAnt();//引き継ぎアント選択
-    void advanceHorizon(); //後退ホライゾン処理
+    const Ant& selectInheritAnt();//引き継ぎアント選択
+    bool advanceHorizon(const vector<Coord>&,int); //後退ホライゾン処理
 
     void nonDominateSort();
     void calcCrowdingDistance(const vector<size_t>&);

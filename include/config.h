@@ -72,6 +72,14 @@ struct config{
     int batchSize;
     int semiBatchSeed;
 
+    double cellSizeMeter; //セルのサイズ[m]
+    double mapUpdateIntervalHour; //ハザード時間間隔[h]
+    double vehicleSpeedkmh; //車両速度[km/h]
+
+    double getMapUpdateIntarvalSec()const{return mapUpdateIntervalHour * 3600.0;}; //ハザード時を秒数にして返す
+    double getVehicleSpeedMs()const{return (vehicleSpeedkmh * 1000) / 3600.0;}; //車両の秒速を出す
+
+
     AcoConfig acoCfg;
 };
 
@@ -103,6 +111,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(config,
     trainMode,
     batchSize,
     semiBatchSeed,
+    cellSizeMeter,
+    mapUpdateIntervalHour,
+    vehicleSpeedkmh,
     acoCfg)
 
 

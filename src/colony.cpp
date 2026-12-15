@@ -1,6 +1,8 @@
 #include "colony.h"
 #include "acoData.h"
 
+#define DEBUG
+
 
 Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map){
 
@@ -45,6 +47,8 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
 
     curStart_x = cfgPtr->startX;
     curStart_y = cfgPtr->startY;
+    executedTrajectory.clear();
+    executedTrajectory.push_back({curStart_x,curStart_y});
 
     //アントの初期化
     for(int i = 0; i < cfgPtr->acoCfg.antNum; i++){
@@ -52,24 +56,25 @@ Colony::Colony(const config& cfg, vector<Neuron>& map): cfgPtr(&cfg),mapPtr(&map
     }
 
     
+    initBaselines(); //基準系の初期化　Elimitも初期化
+    initNeuronAcoData();//ヒューリスティック値を初期化
 
-    initNeuronAcoData();//特に,ヒューリスティック値を初期化
 }
 
-void Colony::run(){
+bool Colony::run(int T){
 
-    updateBaselines(curStart_x,curStart_y); //基準系の更新
+    updateBaselines(); //基準系の更新
     updateNeuronHeuristic(); //ヒューリスティック値のリスク値更新
 
     for(int gen = 0; gen < cfgPtr->acoCfg.acoGenNum; gen++){
         
-        if(gen % 10 == 0){
-            cout << "aco : "<< gen+1 << "世代目\n";
-        }
+        // if(gen % 10 == 0){
+        //     cout << "aco : "<< gen+1 << "世代目\n";
+        // }
         
         #pragma omp parallel for
         for(size_t i = 0; i < ants.size(); i++){
-            ants[i].search(*cfgPtr,*mapPtr,neuronIdxTable);
+            ants[i].search(*cfgPtr,*mapPtr,neuronIdxTable,curStart_x,curStart_y);
         }
 
         //updateSolution(gen);
@@ -77,16 +82,27 @@ void Colony::run(){
         updatePhr();
     }
 
-    
     makeParetoFront();
+    const Ant& inheritAnt = selectInheritAnt();
+    bool isReach = advanceHorizon(inheritAnt.getRoute(),T);
 
-    outputRoute();
+    #ifdef DEBUG
+    std::cout << "[Debug] InheritAnt | rawDist=" << inheritAnt.getDist()
+        << " | rawRisk=" << inheritAnt.getRisk()
+        << " | normDist=" << inheritAnt.getNormDist()
+        << " | normRisk=" << inheritAnt.getNormRisk()
+        << " | \n";
+    #endif
+
+    
+
+    //outputRoute();
     runCnt++;
     terminateRun();
+
+    return isReach; //RH制御でゴールに到達したらtrue,そうでなければfalse
     
 }
-
-
 
 void Colony::updatePhr(){
     
@@ -169,7 +185,7 @@ void Colony::updateSolution(int time){
 }
 
 void Colony::terminateRun(){
-    cout << "このマップでの最適解 距離:" << minDist << " リスク:" << minRisk << " コスト:" << minCost << "\n";
+    //cout << "このマップでの最適解 距離:" << minDist << " リスク:" << minRisk << " コスト:" << minCost << "\n";
     //各種数値を出力
     result.push_back({(double)minDist,(double)minRisk,(double)minCost});
     
@@ -181,7 +197,7 @@ void Colony::terminateRun(){
 
 
     //時刻ごとの探索が終わった後、フェロモンを蒸発させる？
-    double rate = 0.5;//100%飛ばす
+    double rate = 0.5;
     for(auto& neuron : *mapPtr){
         if(!neuron.acoData)continue;
         for (size_t j = 0; j < neuron.acoData->distPhr.size(); ++j) {
@@ -335,26 +351,30 @@ void Colony::updateNeuronHeuristic(){
     }
 }
 
-void Colony::initBaselines(int startX,int startY){
-    vector<Coord> initalShortPath = runDijkstra(cfgPtr->startX,cfgPtr->startY,*mapPtr,neuronIdxTable,false);
+void Colony::initBaselines(){
+    vector<Coord> initalShortPath = runDijkstra(curStart_x,curStart_y,*mapPtr,neuronIdxTable,false);
     eLimit = evaluateSimpleRisk(initalShortPath);
 
-    updateBaselines(startX,startY);
+    updateBaselines();
 
 }
 
-void Colony::updateBaselines(int startX,int startY){
-    vector<Coord> safePath = runDijkstra(startX,startY,*mapPtr,neuronIdxTable,true);
+void Colony::updateBaselines(){
+    vector<Coord> safePath = runDijkstra(curStart_x,curStart_y,*mapPtr,neuronIdxTable,true);
     rbase = evaluateComplexRisk(safePath);
-    vector<Coord> shortPath = runDijkstra(startX,startY,*mapPtr,neuronIdxTable,false);
+    vector<Coord> shortPath = runDijkstra(curStart_x,curStart_y,*mapPtr,neuronIdxTable,false);
     dbase = evaluateDist(shortPath);
 
+    #ifdef DEBUG
     std::cout << "[Debug] eLimit=" << eLimit
-          << " | ePrev=" << ePrev
-          << " | dBase=" << dbase
-          << " | rBase=" << rbase
-          << " | shortSteps=" << shortPath.size()
-          << " | safeSteps=" << safePath.size() << std::endl;
+        << " | ePrev=" << ePrev
+        << " | dBase=" << dbase
+        << " | rBase=" << rbase
+        << " | curStartX=" << curStart_x
+        << " | curStartY=" << curStart_y
+        << " | shortSteps=" << shortPath.size()
+        << " | safeSteps=" << safePath.size() << std::endl;
+    #endif 
 }
 
 vector<Coord> Colony::runDijkstra(
@@ -405,11 +425,12 @@ vector<Coord> Colony::runDijkstra(
 
             //斜め移動ならsqrt(2)、直進なら1
             double deltaDist = (dX[dir] != 0 && dY[dir] != 0) ? std::sqrt(2.0) : 1.0;
-            double deltaTime = deltaTime;
+            deltaDist *= cfgPtr->cellSizeMeter;
+            double deltaTime = deltaDist / cfgPtr->getVehicleSpeedMs();
 
             double edgeCost = 0.0;
             if(isSafe){//リスク最小化
-                edgeCost = calcCellRisk(mapRef,tableRef,nextX,nextY);
+                edgeCost = calcCellRisk(mapRef,tableRef,nextX,nextY) * deltaTime;
             }else{//距離最小化
                 edgeCost = deltaDist;
             }
@@ -467,52 +488,65 @@ void Colony::evaluateAnts(){
         double normRisk = max(rawRisk,epsR) / safeRBase;
 
         ant.setMetrics(rawDist,rawRisk,normDist,normRisk);
-        std::cout << "[Debug] rawDist=" << rawDist
-          << " | rawRisk=" << rawRisk
-          << " | normDist=" << normDist
-          << " | normRisk=" << normRisk
-          << " | \n";
     }
 }
 
 
 double Colony::evaluateSimpleRisk(vector<Coord>& route){
+    if (route.size() <= 1) return 0.0;
+
     double riskSum = 0.0;
-    for(auto&& e : route){
-        riskSum += calcCellRisk(*mapPtr,neuronIdxTable,e.x,e.y);
+    const double cellSize = cfgPtr->cellSizeMeter;
+    const double speedMs = cfgPtr->getVehicleSpeedMs();
+
+    for (size_t s = 1; s < route.size(); ++s) {
+        int dx = route[s].x - route[s - 1].x;
+        int dy = route[s].y - route[s - 1].y;
+
+        double dist = (dx != 0 && dy != 0) ? std::sqrt(2.0) : 1.0;
+        dist *= cellSize;
+        double dTime = dist / speedMs;
+
+        double stepRisk = calcCellRisk(*mapPtr, neuronIdxTable, route[s].x, route[s].y);
+        riskSum += stepRisk * dTime;
     }
+
     return riskSum;
 }
 
 double Colony::evaluateComplexRisk(const vector<Coord>& route){
     if (route.size() <= 1) return 0.0;
-    
-    double currentExposure = ePrev; //累積リスクの受け継ぎ
+
+    double currentExposure = ePrev; // 過去ホライズンからの累積被曝量を引き継ぎ
     double weightedRiskSum = 0.0;
     double totalTime = 0.0;
 
-    double safeELimit = std::max(eLimit, 1e-10);
+    const double cellSize = cfgPtr->cellSizeMeter;
+    const double speedMs = cfgPtr->getVehicleSpeedMs();
+    const double safeELimit = std::max(eLimit, 1e-10);
 
     for (size_t s = 1; s < route.size(); ++s) {
         int dx = route[s].x - route[s - 1].x;
         int dy = route[s].y - route[s - 1].y;
-        double deltaDist = (dx != 0 && dy != 0) ? std::sqrt(2.0) : 1.0;
-        double deltaTime = deltaDist; // 単位時間基準（物理時間を使う場合は (deltaDist * cellSize) / speed に統一）
+
+        double dist = (dx != 0 && dy != 0) ? std::sqrt(2.0) : 1.0;
+        dist *= cellSize;
+        double dTime = dist / speedMs;
 
         double stepRisk = calcCellRisk(*mapPtr, neuronIdxTable, route[s].x, route[s].y);
-        double stepExposure = stepRisk * deltaTime;
+        double stepExposure = stepRisk * dTime;
 
-        //累積リスクの加算
+        // 累積リスクの加算
         currentExposure += stepExposure;
 
-        //ペナルティ項の計算
+        // ペナルティ項の計算
         double expArg = std::min(cfgPtr->acoCfg.penaltyGamma * (currentExposure / safeELimit), 50.0);
-        //pステップ目のリスクとペナルティ項を掛ける
-        weightedRiskSum += stepExposure * exp(expArg);
+        weightedRiskSum += stepExposure * std::exp(expArg);
 
-        //時間の加算
-        totalTime += deltaTime;
+        // 総移動時間の加算
+        totalTime += dTime;
     }
+
     return (totalTime > 0.0) ? (weightedRiskSum / totalTime) : 0.0;
 }
 
@@ -571,14 +605,104 @@ void Colony::makeParetoFront(){
     }
 }
 
-const Ant& Colony::selectExectionAnt(){
+const Ant& Colony::selectInheritAnt(){
+    const Ant* bestAnt = nullptr;
+    double minNormRisk = std::numeric_limits<double>::infinity();
+    double bestNormDist = std::numeric_limits<double>::infinity();
 
+    for(const auto& ant : ants){
+
+        if(ant.getParetoRank() != 1)continue;
+
+        double risk = ant.getNormRisk();
+        double dist = ant.getNormDist();
+
+        //リスクが低い　同じ時は距離が短いのを優先
+        if(risk < minNormRisk || (std::abs(risk - minNormRisk) < 1e-12 &&dist < bestNormDist)){
+            minNormRisk = risk;
+            bestNormDist = dist;
+            bestAnt = &ant;
+        }   
+    }
+
+    return (bestAnt != nullptr) ? *bestAnt : ants.front();
+}
+
+bool Colony::advanceHorizon(const vector<Coord>& exeRoute, int T){
+    if(exeRoute.empty()){
+        return false;
+    }
+    //経過時間
+    double elapsedTime = 0.0;
+    //上限時間
+    double changeTime = cfgPtr->getMapUpdateIntarvalSec();
+
+    //ゴールに到達したか
+    bool isReach = false;
+
+    int lastIdx = 0;
+
+    for (size_t s = 1; s < exeRoute.size(); ++s) {
+
+        int dx = exeRoute[s].x - exeRoute[s - 1].x;
+        int dy = exeRoute[s].y - exeRoute[s - 1].y;
+
+        //距離の加算
+        double dist = (dx != 0 && dy != 0) ? std::sqrt(2.0) : 1.0;
+        dist *= cfgPtr->cellSizeMeter;
+        double dTime = dist / cfgPtr->getVehicleSpeedMs();
+
+        if (s > 1 && elapsedTime + dTime > changeTime) break; //時間内に収まるか
+        elapsedTime += dTime;
+
+        //累積リスクE_k[ePrev]の加算
+        double risk = calcCellRisk(*mapPtr,neuronIdxTable,exeRoute[s].x,exeRoute[s].y);
+        ePrev += risk * dTime;
+
+        //実際に進んだ経路の格納
+        executedTrajectory.push_back({exeRoute[s].x,exeRoute[s].y,T});
+        lastIdx = s;
+
+        if(exeRoute[s].x == cfgPtr->goalX && exeRoute[s].y == cfgPtr->goalY){//ゴールに到達したか
+            isReach = true;
+            break;
+        }
+
+        if(elapsedTime > changeTime){//経過時間がハザード時間間隔を超えた時
+            break;
+        }
+    }
     
+    if(!isReach){
+        curStart_x = exeRoute[lastIdx].x;
+        curStart_y = exeRoute[lastIdx].y;
+    }
+    return isReach;
 }
 
-void Colony::advanceHorizon(){
+void Colony::outputExecutedTrajectory()const{
+    string filePath = cfgPtr->binOutputRoutePath + "executed_route.csv";
+    std::ofstream ofs(filePath);
+    if (!ofs.is_open()) {
+        std::cerr << "Error: 軌跡CSVファイルを開けません: " << filePath << "\n";
+        return;
+    }
 
+    // ヘッダ行（既存スクリプトの step,x,y と互換性のある列名）
+    ofs << "step,x,y,hazardTime\n";
+
+    for (size_t i = 0; i < executedTrajectory.size(); ++i) {
+        ofs << i << ","
+            << executedTrajectory[i].x << ","
+            << executedTrajectory[i].y << ","
+            << executedTrajectory[i].hazardTime << "\n";
+    }
+
+    std::cout << "確定軌跡を出力しました: " << filePath
+            << " (総ステップ数: " << executedTrajectory.size() << ")\n";
 }
+
+
 
 //NDソート本体
 void Colony::nonDominateSort(){

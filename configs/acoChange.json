@@ -11,12 +11,13 @@
     "somInitNbRadius" : 400,
     "somFinNbRadius" : 1,
 
-    "somIterNum" : 1,
-    "somIterMax" : 24,
+    "somIterNum" : 30,
+    "somIterMax" : 720,
 
     "somWindowSize" : 10,
 
     "somBeta" : 2.0,
+    
 
     "csvDirPath" : "/home/sakai/cppfile/omegaSOM/csv/",
     "binOutputPath" : "/home/sakai/cppfile/som_csv/acoChange/",
@@ -33,11 +34,15 @@
 
     "trainMode" : 2,
 
-    "batchSize" : 30,
+    "batchSize" : 1000,
     "semiBatchSeed" : 92,
 
+    "cellSizeMeter" : 10.0,
+    "mapUpdateIntervalHour" : 1.0,
+    "vehicleSpeedkmh" : 5.0,
+
     "acoCfg":{
-        "antNum" : 10,
+        "antNum" : 100,
         "acoGenNum" : 10,
         "acoPhrWeight" : 0.2,
         "acoAlpha" : 1.0,
