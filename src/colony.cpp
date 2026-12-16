@@ -82,9 +82,15 @@ bool Colony::run(int T){
         updatePhr();
     }
 
+    //引き継ぎ・ホライゾン前進
     makeParetoFront();
     const Ant& inheritAnt = selectInheritAnt();
     bool isReach = advanceHorizon(inheritAnt.getRoute(),T);
+
+    //その時刻でのパレート最適経路を出力
+    bestRoute.clear();
+    bestRoute = inheritAnt.getRoute();
+    outputRoute(T);
 
     #ifdef DEBUG
     std::cout << "[Debug] InheritAnt | rawDist=" << inheritAnt.getDist()
@@ -94,10 +100,6 @@ bool Colony::run(int T){
         << " | \n";
     #endif
 
-    
-
-    //outputRoute();
-    runCnt++;
     terminateRun();
 
     return isReach; //RH制御でゴールに到達したらtrue,そうでなければfalse
@@ -235,12 +237,15 @@ void Colony::terminateRun(){
 //     cout << target << "に結果を出力" << "\n";
 // }
 
-void Colony::outputRoute(){
+void Colony::outputRoute(int T)const{
     ostringstream oss;
-    oss << cfgPtr->binOutputRoutePath << "route_" << setfill('0') << setw(6) << runCnt << ".bin";
+    oss << cfgPtr->binOutputRoutePath << "route_"  << setfill('0') << setw(6) << T << ".bin";
     string target = oss.str();
 
     ofstream outFile(target,std::ios::binary);
+
+    
+
     for(auto& c : bestRoute){
         saveCoord sc = {c.x,c.y};
         if(!outFile.is_open()){
@@ -354,9 +359,6 @@ void Colony::updateNeuronHeuristic(){
 void Colony::initBaselines(){
     vector<Coord> initalShortPath = runDijkstra(curStart_x,curStart_y,*mapPtr,neuronIdxTable,false);
     eLimit = evaluateSimpleRisk(initalShortPath);
-
-    updateBaselines();
-
 }
 
 void Colony::updateBaselines(){
@@ -606,26 +608,56 @@ void Colony::makeParetoFront(){
 }
 
 const Ant& Colony::selectInheritAnt(){
+    // const Ant* bestAnt = nullptr;
+    // double minNormRisk = std::numeric_limits<double>::infinity();
+    // double bestNormDist = std::numeric_limits<double>::infinity();
+
+    // for(const auto& ant : ants){
+
+    //     if(ant.getParetoRank() != 1)continue;
+
+    //     double risk = ant.getNormRisk();
+    //     double dist = ant.getNormDist();
+
+    //     //リスクが低い　同じ時は距離が短いのを優先
+    //     if(risk < minNormRisk || (std::abs(risk - minNormRisk) < 1e-12 &&dist < bestNormDist)){
+    //         minNormRisk = risk;
+    //         bestNormDist = dist;
+    //         bestAnt = &ant;
+    //     }   
+    // }
+
+    //return (bestAnt != nullptr) ? *bestAnt : ants.front();
+
+    //ニーポイントで選択
     const Ant* bestAnt = nullptr;
-    double minNormRisk = std::numeric_limits<double>::infinity();
-    double bestNormDist = std::numeric_limits<double>::infinity();
+    double minScore = std::numeric_limits<double>::max();
+
+    //どちらの指標を優先するかの重み
+    const double wDist = 0.5;
+    const double wRisk = 0.5;
 
     for(const auto& ant : ants){
+        if(!ant.getParetoRank())continue;
 
-        if(ant.getParetoRank() != 1)continue;
+        double diffDist = ant.getNormDist();
+        double diffRisk = ant.getNormRisk();
 
-        double risk = ant.getNormRisk();
-        double dist = ant.getNormDist();
+        //ユートピア点からのユークリッド距離を測る
+        double score = wDist * (diffDist * diffDist) + wRisk * (diffRisk * diffRisk);
 
-        //リスクが低い　同じ時は距離が短いのを優先
-        if(risk < minNormRisk || (std::abs(risk - minNormRisk) < 1e-12 &&dist < bestNormDist)){
-            minNormRisk = risk;
-            bestNormDist = dist;
+        if(score < minScore){
+            minScore = score;
             bestAnt = &ant;
-        }   
+        }
+
     }
 
-    return (bestAnt != nullptr) ? *bestAnt : ants.front();
+    if (bestAnt == nullptr) {
+        return ants[0];
+    }
+
+    return *bestAnt;
 }
 
 bool Colony::advanceHorizon(const vector<Coord>& exeRoute, int T){
@@ -761,6 +793,7 @@ void Colony::nonDominateSort(){
 
 //混雑距離の計算
 void Colony::calcCrowdingDistance(const std::vector<size_t>& front) {
+
     const size_t n = front.size();
     if (n == 0) return;
 

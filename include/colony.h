@@ -94,7 +94,7 @@ public:
 
     double normalize(double x,double xmin,double xmax){return (x-xmin) / (xmax-xmin);};
 
-    void outputRoute();
+    
 
     void resultParam();
 
@@ -122,6 +122,8 @@ public:
     double evaluateDist(const vector<Coord>&)const;
 
     void outputExecutedTrajectory()const;
+
+    void outputRoute(int)const;
 
 
     //ePrev引き継ぎ・NDソート関連

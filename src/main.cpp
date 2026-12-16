@@ -103,8 +103,6 @@ int main(int argc, char* argv[]){
     // colony.run();
     // //colony.resultParam();
 
-    cout << "全ての処理が終了" << "\n";
-
     bool isRachedGoal = false;
     int somTotalIter = 0;
 
@@ -125,7 +123,7 @@ int main(int argc, char* argv[]){
         //ACOの探索とRH前進
         if(colony.run(timeStep+1)){
             isRachedGoal = true;
-            cout << "ゴール到達(ハザード時刻T = " << timeStep << ")\n";
+            cout << "ゴール到達(ハザード時刻T = " << timeStep+1 << ")\n";
             break;
         }
 

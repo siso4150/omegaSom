@@ -7,22 +7,24 @@ import copy
 import os
 
 # --- 設定 ---
-csvDir = "/home/sakai/cppfile/som_csv/acoChange"
-routeDir = csvDir + "/route/"
-executedCsvPath = os.path.join(csvDir, routeDir + "executed_route.csv")
-snapshotDir = os.path.join(csvDir, "snapshots")
+mapDir = "/home/sakai/cppfile/som_csv/kneePoint"
+routeDir = "/home/sakai/cppfile/som_csv/kneePoint/route"
 
-# 各時刻の計画経路スナップショットCSVがある場合の名前フォーマット（無ければ自動スキップ）
-planCsvFormat = os.path.join(csvDir, "route_t{hazardTime}.csv")
+# executed_route.csv が mapDir 直下にある場合は mapDir に変更してください
+executedCsvPath = os.path.join(routeDir, "executed_route.csv")
+snapshotDir = os.path.join(routeDir, "snapshots")
 
-iterNum = 20
+# C++側の出力フォーマット: route_000000.bin
+planBinFormat = os.path.join(routeDir, "route_{hazardTime:06d}.bin")
+
+iterNum = 30
 totalTime = 24
 scaleMax = 3.0  # カラーバーの最大値
 
 mapHeight = 794
 mapWidth = 823
 
-# executed_route.csv の hazardTime 列が 0 始まりなら True、1 始まりなら False
+# executed_route.csv の hazardTime 列と T が 0 始まりなら True、1 始まりなら False
 isZeroBasedHazardTime = False
 
 
@@ -51,6 +53,19 @@ def loadRoadData(filePath):
     return grid
 
 
+def loadPlanRouteBin(filePath):
+    coordType = np.dtype([
+        ('x', 'i4'),
+        ('y', 'i4')
+    ])
+    try:
+        routeData = np.fromfile(filePath, dtype=coordType)
+        return routeData['x'], routeData['y']
+    except Exception as e:
+        print(f"Error loading route bin {filePath}: {e}")
+        return None, None
+
+
 def main():
     os.makedirs(snapshotDir, exist_ok=True)
 
@@ -76,13 +91,17 @@ def main():
     im = ax.imshow(dummyData, cmap=currentCmap, origin='upper', vmin=0, vmax=scaleMax)
     plt.colorbar(im, ax=ax, label='Risk Weight')
 
-    # 1. 計画経路（未来の予測ルート：シアン破線）
-    planLine, = ax.plot([], [], linestyle='--', color='cyan', linewidth=1.5, alpha=0.85, label='Planned Route')
+    # 1. 計画経路（マゼンタ破線：zorder=4 で実行経路の上に重ねる）
+    planLine, = ax.plot([], [], linestyle='--', color='#FF00FF', linewidth=2.0, alpha=0.95, zorder=3, label='Planned Route')
+    planLine.set_path_effects([
+        pathEffects.Stroke(linewidth=3.2, foreground='white'),
+        pathEffects.Normal()
+    ])
 
-    # 2. 走行済みの確定軌跡（白線＋黒縁取り）
-    execLine, = ax.plot([], [], linestyle='-', color='white', linewidth=2.5, label='Executed Trajectory')
+    # 2. 走行済みの確定軌跡（白線＋黒縁取り：zorder=3）
+    execLine, = ax.plot([], [], linestyle='-', color='white', linewidth=3.2, zorder=4, label='Executed Trajectory')
     execLine.set_path_effects([
-        pathEffects.Stroke(linewidth=4.2, foreground='black'),
+        pathEffects.Stroke(linewidth=5.0, foreground='black'),
         pathEffects.Normal()
     ])
 
@@ -98,43 +117,43 @@ def main():
 
     ax.set_xticks([])
     ax.set_yticks([])
-    ax.legend(loc='upper right', framealpha=0.85)
+    ax.legend(loc='best', framealpha=0.85)
 
     targetGens = [iterNum * (i + 1) for i in range(playSteps)]
 
     def update(targetGen):
-        rawStep = targetGen // iterNum  # 1, 2, 3...
-        csvHazardTime = (rawStep - 1) if isZeroBasedHazardTime else rawStep
+        csvHazardTime = targetGen // iterNum  # 1, 2, 3...
 
-        targetNeuronFile = os.path.join(csvDir, f"neuron_gen_{targetGen:06d}.bin")
+        targetNeuronFile = os.path.join(mapDir, f"neuron_gen_{targetGen:06d}.bin")
         roadData = loadRoadData(targetNeuronFile)
         if roadData is not None:
             im.set_data(roadData)
 
-        # このハザード時刻までに確定した軌跡を抽出
+        # T=0（初期スタート地点）から時刻 T 終了時点までの確定軌跡をすべて抽出
         subDf = execDf[execDf['hazardTime'] <= csvHazardTime]
+
         if not subDf.empty:
             execLine.set_data(subDf['x'].values, subDf['y'].values)
 
-            # 現在位置（この時刻の到達点）
+            # 現在位置（時刻 T 終了時点の到達点）
             currRow = subDf.iloc[-1]
             currentScatter.set_offsets([[currRow['x'], currRow['y']]])
 
-            # ホライズン切り替わり地点（hazardTime が変化した最初の行）
-            switchDf = subDf.drop_duplicates(subset=['hazardTime'], keep='first')
+            # ホライズン切り替わり地点（hazardTime >= 1 の変化点）
+            switchDf = subDf[subDf['hazardTime'] >= 1].drop_duplicates(subset=['hazardTime'], keep='first')
             horizonScatter.set_offsets(switchDf[['x', 'y']].values)
 
-        # その時刻の計画経路スナップショットCSVがあれば重ねる
-        planFile = planCsvFormat.format(hazardTime=csvHazardTime)
+        # 時刻 T の計画経路バイナリ (route_000001.bin...) を重ねる
+        planFile = planBinFormat.format(hazardTime=csvHazardTime)
         if os.path.exists(planFile):
-            planDf = pd.read_csv(planFile)
-            planLine.set_data(planDf['x'].values, planDf['y'].values)
+            planX, planY = loadPlanRouteBin(planFile)
+            if planX is not None:
+                planLine.set_data(planX, planY)
         else:
             planLine.set_data([], [])
 
         ax.set_title(f"Hazard Time: T = {csvHazardTime} (SOM Gen: {targetGen})")
 
-        # PNG スナップショットを自動保存
         snapPath = os.path.join(snapshotDir, f"snapshot_t{csvHazardTime:02d}.png")
         fig.savefig(snapPath, dpi=150, bbox_inches='tight')
         print(f"スナップショット保存完了: {snapPath}")

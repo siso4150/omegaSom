@@ -1,0 +1,59 @@
+{
+    "dimensionNum" : 9,
+    "staticDimensionNum" : 6,
+    "dynamicDimensionNum" : 3,
+    "totalTime" : 24,
+    "mapRow" : 794,
+    "mapCol" : 823,
+    
+    "somInitAlpha" : 0.6,
+    "somFinAlpha" : 0.01,
+    "somInitNbRadius" : 400,
+    "somFinNbRadius" : 1,
+
+    "somIterNum" : 30,
+    "somIterMax" : 720,
+
+    "somWindowSize" : 10,
+
+    "somBeta" : 2.0,
+    
+
+    "csvDirPath" : "/home/sakai/cppfile/omegaSOM/csv/",
+    "binOutputPath" : "/home/sakai/cppfile/som_csv/kneePoint/",
+    "binOutputRoutePath" : "/home/sakai/cppfile/som_csv/kneePoint/route/",
+    "binOutputParamPath" : "/home/sakai/cppfile/som_csv/kneePoint/result/",
+    "outputROCpath" : "/home/sakai/cppfile/som_csv/kneePoint/roc/",
+
+    "startX" : 698,
+    "startY" : 131,
+    "goalX" : 111,
+    "goalY" : 729,
+
+    "somSeed" : 42,
+
+    "trainMode" : 2,
+
+    "batchSize" : 1000,
+    "semiBatchSeed" : 32,
+
+    "cellSizeMeter" : 10.0,
+    "mapUpdateIntervalHour" : 1.0,
+    "vehicleSpeedkmh" : 5.0,
+
+    "acoCfg":{
+        "antNum" : 100,
+        "acoGenNum" : 10,
+        "acoPhrWeight" : 0.2,
+        "acoAlpha" : 1.0,
+        "acoBeta" : 2.0,
+        "evaRate" : 0.5,
+        "phrMax" : 5.0,
+        "phrMin" : 0.1,
+
+        "penaltyGamma" : 1.0,
+        "lambda" : 1.0,
+        "epsilonE" : 0.01,
+        "epsilonR" : 0.01
+    }
+}
